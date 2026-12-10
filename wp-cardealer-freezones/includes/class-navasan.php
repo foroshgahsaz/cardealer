@@ -1,11 +1,11 @@
 <?php
 /**
- * USD to Toman conversion via BrsApi gold/currency web service.
+ * USD to Toman conversion via ArzDigital market prices API.
  *
  * Listing prices are stored in USD. Frontend output is converted to Toman
  * so any theme using the plugin formatters shows Tomans without theme changes.
  *
- * @link https://brsapi.ir/free-api-gold-currency-webservice/
+ * @link https://console.arzdigital.com/dollar-price-api/
  * @package wp-cardealer
  */
 
@@ -19,12 +19,12 @@ class WP_CarDealer_Navasan {
 	const TRANSIENT_REFRESH_LOCK = 'wp_cardealer_navasan_refresh_lock';
 	const OPTION_RATE = 'wp_cardealer_navasan_usd_rate';
 	const OPTION_LAST_RESULT = 'wp_cardealer_navasan_last_result';
-	const DEFAULT_ITEM = 'USD';
+	const DEFAULT_ITEM = 'united-states-dollar';
 	const DEFAULT_CACHE_MINUTES = 60;
-	const API_URL = 'https://Api.BrsApi.ir/Market/Gold_Currency.php';
-	const API_TIMEOUT = 5;
+	const API_URL = 'https://api.arzdigital.com/v1/prices';
+	const API_TIMEOUT = 20;
 	const REFRESH_LOCK_SECONDS = 300;
-	const BUILD = '20261011-import-fee';
+	const BUILD = '20261210-arzdigital';
 
 	/**
 	 * Per-request memoization so listing archives do not hit the DB dozens of times.
@@ -116,26 +116,40 @@ class WP_CarDealer_Navasan {
 	}
 
 	/**
-	 * BrsApi currency symbol used as the USD market rate. Default is USD.
+	 * ArzDigital asset slug used as the USD market rate.
 	 *
 	 * @return string
 	 */
 	public static function get_usd_item() {
 		$item = wp_cardealer_get_option( 'navasan_usd_item', self::DEFAULT_ITEM );
 
+		return self::normalize_asset_slug( $item );
+	}
+
+	/**
+	 * Map legacy BrsApi symbols and bare USD to ArzDigital slugs.
+	 *
+	 * @param mixed $item
+	 * @return string
+	 */
+	public static function normalize_asset_slug( $item ) {
 		if ( empty( $item ) || ! is_string( $item ) ) {
 			return self::DEFAULT_ITEM;
 		}
 
-		$legacy = array(
-			'usd_sell'          => 'USD',
-			'usd_buy'           => 'USD',
-			'usd'               => 'USD',
-			'mex_usd_sell'      => 'USD',
-			'mob_usd'           => 'USD',
-			'harat_naghdi_sell' => 'USD',
-		);
+		$item  = trim( $item );
 		$lower = strtolower( $item );
+
+		$legacy = array(
+			'usd'               => 'united-states-dollar',
+			'usd_sell'          => 'united-states-dollar',
+			'usd_buy'           => 'united-states-dollar',
+			'mex_usd_sell'      => 'united-states-dollar',
+			'mob_usd'           => 'united-states-dollar',
+			'harat_naghdi_sell' => 'united-states-dollar',
+			'usdt_irt'          => 'tether',
+		);
+
 		if ( isset( $legacy[ $lower ] ) ) {
 			return $legacy[ $lower ];
 		}
@@ -168,7 +182,7 @@ class WP_CarDealer_Navasan {
 	}
 
 	/**
-	 * Cached USD→Toman rate. Reads local cache only — never calls BrsApi during page render.
+	 * Cached USD→Toman rate. Reads local cache only — never calls ArzDigital during page render.
 	 *
 	 * On the frontend only the autoloaded option is consulted, so rendering a
 	 * page costs no extra query. Freshness is a wp-admin concern.
@@ -251,7 +265,7 @@ class WP_CarDealer_Navasan {
 	}
 
 	/**
-	 * Queue a deferred refresh for WP-Cron. Does not spawn HTTP or call BrsApi now.
+	 * Queue a deferred refresh for WP-Cron. Does not spawn HTTP or call ArzDigital now.
 	 *
 	 * @return void
 	 */
@@ -268,7 +282,7 @@ class WP_CarDealer_Navasan {
 	}
 
 	/**
-	 * Never call BrsApi during a normal visitor/admin page request.
+	 * Never call ArzDigital during a normal visitor/admin page request.
 	 * WP-Cron often runs due jobs at shutdown of the same HTTP request (output
 	 * buffering keeps TTFB at zero until then), which blocked the homepage for 5–8s+.
 	 *
@@ -379,7 +393,7 @@ class WP_CarDealer_Navasan {
 	}
 
 	/**
-	 * Fetch the latest rate from BrsApi and cache it.
+	 * Fetch the latest rate from ArzDigital and cache it.
 	 *
 	 * @param string $api_key Optional override (settings form test).
 	 * @param string $item    Optional override.
@@ -414,7 +428,7 @@ class WP_CarDealer_Navasan {
 	}
 
 	/**
-	 * Persist a successful BrsApi payload.
+	 * Persist a successful API payload.
 	 *
 	 * @param array $result
 	 * @return void
@@ -439,7 +453,7 @@ class WP_CarDealer_Navasan {
 	}
 
 	/**
-	 * Call BrsApi latest gold/currency endpoint.
+	 * Call ArzDigital GET /v1/prices for the configured asset slug.
 	 *
 	 * @param string $api_key
 	 * @param string $item
@@ -452,18 +466,20 @@ class WP_CarDealer_Navasan {
 
 		if ( $item === '' ) {
 			$item = self::get_usd_item();
+		} else {
+			$item = self::normalize_asset_slug( $item );
 		}
 
 		if ( $api_key === '' ) {
 			return array(
 				'success' => false,
-				'message' => 'کلید وب‌سرویس خالی است.',
+				'message' => 'کلید API خالی است.',
 			);
 		}
 
 		$url = add_query_arg(
 			array(
-				'key' => $api_key,
+				'slugs' => $item,
 			),
 			self::API_URL
 		);
@@ -477,9 +493,11 @@ class WP_CarDealer_Navasan {
 				'sslverify'   => true,
 				'redirection' => 0,
 				'headers'     => array(
-					'Accept' => 'application/json',
+					'Accept'          => 'application/json',
+					'X-API-Key'       => $api_key,
+					'Accept-Language' => 'fa-IR',
 				),
-				'user-agent'  => 'WP-CarDealer/' . ( defined( 'WP_CARDEALER_PLUGIN_VERSION' ) ? WP_CARDEALER_PLUGIN_VERSION : '1.0' ),
+				'user-agent'  => 'WP-CarDealer-Freezones/' . ( defined( 'WP_CARDEALER_FREEZONES_VERSION' ) ? WP_CARDEALER_FREEZONES_VERSION : '1.0' ),
 			)
 		);
 
@@ -497,13 +515,13 @@ class WP_CarDealer_Navasan {
 		if ( $code === 401 || $code === 403 ) {
 			return array(
 				'success' => false,
-				'message' => 'کلید وب‌سرویس نامعتبر است یا درخواست مسدود شد.',
+				'message' => 'کلید API نامعتبر است یا درخواست مسدود شد.',
 				'code'    => $code,
 			);
 		}
 
 		if ( $code !== 200 ) {
-			$message = 'دریافت نرخ دلار از وب‌سرویس ممکن نشد.';
+			$message = 'دریافت نرخ دلار از ارزدیجیتال ممکن نشد.';
 			if ( is_array( $data ) && ! empty( $data['message'] ) ) {
 				$message = $data['message'];
 			} elseif ( is_array( $data ) && ! empty( $data['message_error'] ) ) {
@@ -517,11 +535,21 @@ class WP_CarDealer_Navasan {
 			);
 		}
 
+		if ( is_array( $data ) && isset( $data['status'] ) && $data['status'] !== 'success' ) {
+			$message = ! empty( $data['message'] ) ? (string) $data['message'] : 'دریافت نرخ دلار از ارزدیجیتال ممکن نشد.';
+
+			return array(
+				'success' => false,
+				'message' => $message,
+				'code'    => $code,
+			);
+		}
+
 		$parsed = self::extract_rate_from_payload( $data, $item );
 		if ( $parsed['rate'] <= 0 ) {
 			return array(
 				'success' => false,
-				'message' => 'وب‌سرویس نرخ دلار معتبری برنگرداند.',
+				'message' => 'ارزدیجیتال نرخ دلار معتبری برنگرداند.',
 			);
 		}
 
@@ -531,25 +559,121 @@ class WP_CarDealer_Navasan {
 	}
 
 	/**
-	 * Parse BrsApi JSON into a Toman-per-USD rate.
+	 * Parse ArzDigital (or legacy BrsApi) JSON into a Toman-per-USD rate.
 	 *
-	 * Free endpoint shape:
-	 * { "gold": [...], "currency": [ { "symbol": "USD", "price": 200500, "unit": "تومان" }, ... ] }
+	 * ArzDigital shape:
+	 * { "status": "success", "data": { "united-states-dollar": { "price_irt": 299200, ... } } }
 	 *
 	 * @param mixed  $data
 	 * @param string $item
 	 * @return array
 	 */
 	public static function extract_rate_from_payload( $data, $item = self::DEFAULT_ITEM ) {
+		$slug = self::normalize_asset_slug( $item );
+
+		$arz = self::extract_rate_from_arzdigital_payload( $data, $slug );
+		if ( $arz['rate'] > 0 ) {
+			return $arz;
+		}
+
+		return self::extract_rate_from_brs_payload( $data, $item );
+	}
+
+	/**
+	 * @param mixed  $data
+	 * @param string $slug
+	 * @return array
+	 */
+	public static function extract_rate_from_arzdigital_payload( $data, $slug ) {
 		$result = array(
 			'rate'      => 0.0,
-			'item'      => $item,
+			'item'      => $slug,
 			'name'      => '',
 			'date'      => '',
 			'timestamp' => 0,
 			'change'    => '',
 			'unit'      => 'تومان',
 		);
+
+		if ( ! is_array( $data ) || empty( $data['data'] ) || ! is_array( $data['data'] ) ) {
+			return $result;
+		}
+
+		$assets = $data['data'];
+		$match  = isset( $assets[ $slug ] ) && is_array( $assets[ $slug ] ) ? $assets[ $slug ] : null;
+
+		if ( ! is_array( $match ) ) {
+			foreach ( $assets as $key => $row ) {
+				if ( ! is_array( $row ) ) {
+					continue;
+				}
+				if ( (string) $key === $slug ) {
+					$match = $row;
+					break;
+				}
+				if ( ! empty( $row['symbol'] ) && strcasecmp( (string) $row['symbol'], 'USD' ) === 0 && $slug === 'united-states-dollar' ) {
+					$match = $row;
+					break;
+				}
+				if ( ! empty( $row['symbol'] ) && strcasecmp( (string) $row['symbol'], 'USDT' ) === 0 && $slug === 'tether' ) {
+					$match = $row;
+					break;
+				}
+			}
+		}
+
+		if ( ! is_array( $match ) || ! isset( $match['price_irt'] ) || ! is_numeric( $match['price_irt'] ) ) {
+			return $result;
+		}
+
+		$rate = round( (float) $match['price_irt'] );
+		if ( $rate <= 0 ) {
+			return $result;
+		}
+
+		$updated_at = isset( $match['updated_at'] ) ? (string) $match['updated_at'] : '';
+		$name       = '';
+		if ( ! empty( $match['display_name'] ) ) {
+			$name = (string) $match['display_name'];
+		} elseif ( ! empty( $match['name'] ) ) {
+			$name = (string) $match['name'];
+		}
+
+		$result['rate']      = $rate;
+		$result['item']      = $slug;
+		$result['name']      = $name;
+		$result['date']      = $updated_at;
+		$result['timestamp'] = $updated_at !== '' ? (int) strtotime( $updated_at ) : 0;
+		$result['change']    = isset( $match['change_irt_24h'] ) ? $match['change_irt_24h'] : '';
+		$result['unit']      = 'تومان';
+
+		return $result;
+	}
+
+	/**
+	 * Legacy BrsApi payload parser (kept for older cached responses).
+	 *
+	 * @param mixed  $data
+	 * @param string $item
+	 * @return array
+	 */
+	public static function extract_rate_from_brs_payload( $data, $item ) {
+		$result = array(
+			'rate'      => 0.0,
+			'item'      => self::normalize_asset_slug( $item ),
+			'name'      => '',
+			'date'      => '',
+			'timestamp' => 0,
+			'change'    => '',
+			'unit'      => 'تومان',
+		);
+
+		$symbol = $item;
+		if ( $item === 'united-states-dollar' || strcasecmp( (string) $item, 'usd' ) === 0 ) {
+			$symbol = 'USD';
+		} elseif ( $item === 'tether' ) {
+			$symbol = 'USDT_IRT';
+		}
 
 		$rows = self::flatten_brs_items( $data );
 		if ( empty( $rows ) ) {
@@ -561,7 +685,7 @@ class WP_CarDealer_Navasan {
 			if ( ! is_array( $row ) || empty( $row['symbol'] ) ) {
 				continue;
 			}
-			if ( strcasecmp( (string) $row['symbol'], (string) $item ) === 0 ) {
+			if ( strcasecmp( (string) $row['symbol'], (string) $symbol ) === 0 ) {
 				$match = $row;
 				break;
 			}
@@ -581,7 +705,7 @@ class WP_CarDealer_Navasan {
 		$time = isset( $match['time'] ) ? (string) $match['time'] : '';
 
 		$result['rate']      = $rate;
-		$result['item']      = (string) $match['symbol'];
+		$result['item']      = self::normalize_asset_slug( (string) $match['symbol'] );
 		$result['name']      = isset( $match['name'] ) ? (string) $match['name'] : '';
 		$result['date']      = trim( $date . ( $time !== '' ? ' ' . $time : '' ) );
 		$result['timestamp'] = isset( $match['time_unix'] ) ? (int) $match['time_unix'] : 0;
@@ -741,40 +865,29 @@ class WP_CarDealer_Navasan {
 	}
 
 	/**
-	 * USD market sources supported by BrsApi gold/currency.
+	 * USD market sources supported by ArzDigital /v1/prices.
 	 *
 	 * @return array
 	 */
 	public static function get_usd_item_options() {
 		return array(
-			'USD'      => 'دلار آمریکا',
-			'USDT_IRT' => 'تتر',
+			'united-states-dollar' => 'دلار آمریکا',
+			'tether'               => 'تتر (USDT)',
 		);
 	}
 
 	/**
-	 * Persian label for a BrsApi currency symbol.
+	 * Persian label for an ArzDigital asset slug.
 	 *
 	 * @param string $item
 	 * @return string
 	 */
 	public static function get_usd_item_label( $item ) {
+		$slug    = self::normalize_asset_slug( $item );
 		$options = self::get_usd_item_options();
-		if ( isset( $options[ $item ] ) ) {
-			return $options[ $item ];
-		}
 
-		$legacy = array(
-			'usd_sell'          => 'USD',
-			'usd_buy'           => 'USD',
-			'usd'               => 'USD',
-			'mex_usd_sell'      => 'USD',
-			'mob_usd'           => 'USD',
-			'harat_naghdi_sell' => 'USD',
-		);
-		$lower = strtolower( (string) $item );
-		if ( isset( $legacy[ $lower ] ) && isset( $options[ $legacy[ $lower ] ] ) ) {
-			return $options[ $legacy[ $lower ] ];
+		if ( isset( $options[ $slug ] ) ) {
+			return $options[ $slug ];
 		}
 
 		return 'دلار آمریکا';

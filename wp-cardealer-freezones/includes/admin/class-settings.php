@@ -352,7 +352,7 @@ class WP_CarDealer_Settings {
 					),
 					array(
 						'name' => 'تبدیل دلار به تومان',
-						'desc' => sprintf( 'قیمت آگهی را به دلار وارد کنید. سایت همان مبلغ را با نرخ زنده <a href="%s" target="_blank" rel="noopener noreferrer">وب‌سرویس طلا و ارز</a> به تومان نشان می‌دهد. قالب نیاز به تغییر ندارد.', 'https://brsapi.ir/free-api-gold-currency-webservice/' ),
+						'desc' => sprintf( 'قیمت آگهی را به دلار وارد کنید. سایت همان مبلغ را با نرخ زنده <a href="%s" target="_blank" rel="noopener noreferrer">API قیمت دلار ارزدیجیتال</a> به تومان نشان می‌دهد. قالب نیاز به تغییر ندارد.', 'https://console.arzdigital.com/dollar-price-api/' ),
 						'type' => 'wp_cardealer_title',
 						'id'   => 'wp_cardealer_title_general_settings_navasan',
 						'before_row' => '<hr>',
@@ -370,10 +370,10 @@ class WP_CarDealer_Settings {
 						'desc'    => 'با روشن بودن این گزینه، مبلغی که در آگهی می‌زنید دلار است و بازدیدکننده تومان می‌بیند.',
 					),
 					array(
-						'name' => 'کلید وب‌سرویس طلا و ارز',
+						'name' => 'کلید API ارزدیجیتال',
 						'id'   => 'navasan_api_key',
 						'type' => 'text',
-						'desc' => sprintf( 'کلید دریافتی از وب‌سرویس را اینجا بگذارید. راهنما: <a href="%s" target="_blank" rel="noopener noreferrer">سرویس قیمت طلا و ارز</a>.', 'https://brsapi.ir/free-api-gold-currency-webservice/' ),
+						'desc' => sprintf( 'کلید دریافتی از کنسول ارزدیجیتال را اینجا بگذارید. راهنما: <a href="%s" target="_blank" rel="noopener noreferrer">API قیمت دلار</a>.', 'https://console.arzdigital.com/dollar-price-api/' ),
 						'attributes' => array(
 							'placeholder' => 'کلید وب‌سرویس',
 							'autocomplete' => 'off',
@@ -384,8 +384,8 @@ class WP_CarDealer_Settings {
 						'id'      => 'navasan_usd_item',
 						'type'    => 'select',
 						'options' => WP_CarDealer_Navasan::get_usd_item_options(),
-						'default' => 'USD',
-						'desc'    => 'دلار آمریکا همان نرخ بازار آزاد است. تتر نرخ دلار تتر است.',
+						'default' => 'united-states-dollar',
+						'desc'    => 'دلار آمریکا همان نرخ بازار آزاد است. تتر نرخ USDT به تومان است.',
 					),
 					array(
 						'name'    => 'بازهٔ به‌روزرسانی نرخ (دقیقه)',
@@ -2056,7 +2056,7 @@ function wp_cardealer_navasan_status_callback( $field_object, $escaped_value, $o
 	$rate = ! empty( $last['rate'] ) ? $last['rate'] : '';
 	$date = ! empty( $last['date'] ) ? $last['date'] : '';
 	$fetched_at = ! empty( $last['fetched_at'] ) ? $last['fetched_at'] : '';
-	$item = ! empty( $last['item'] ) ? $last['item'] : 'USD';
+	$item = ! empty( $last['item'] ) ? $last['item'] : 'united-states-dollar';
 	$item_label = class_exists( 'WP_CarDealer_Navasan' ) ? WP_CarDealer_Navasan::get_usd_item_label( $item ) : 'دلار آمریکا';
 
 	echo '<div class="wp-cardealer-navasan-status">';

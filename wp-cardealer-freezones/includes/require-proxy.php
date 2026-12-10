@@ -14,7 +14,7 @@ if ( ! defined( 'WP_CARDEALER_FREEZONES_DIR' ) ) {
 }
 
 if ( ! defined( 'WP_CARDEALER_FREEZONES_VERSION' ) ) {
-	define( 'WP_CARDEALER_FREEZONES_VERSION', '1.0.0' );
+	define( 'WP_CARDEALER_FREEZONES_VERSION', '1.1.0' );
 }
 
 if ( ! function_exists( 'wp_cardealer_freezones_url' ) ) {

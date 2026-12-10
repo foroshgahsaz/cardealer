@@ -3,7 +3,7 @@
  * Plugin Name: WP CarDealer Freezones
  * Plugin URI: https://github.com/foroshgahsaz/cardealer
  * Description: سفارشی‌سازی‌های freezonescar برای WP CarDealer (Navasan، هزینه واردات، بدنه، موقعیت، Elementor و بهینه‌سازی). به‌روزرسانی هستهٔ Apus این افزونه را overwrite نمی‌کند.
- * Version: 1.0.0
+ * Version: 1.1.0
  * Author: foroshgahsaz
  * Requires at least: 5.8
  * Requires PHP: 7.4
