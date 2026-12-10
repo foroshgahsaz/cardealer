@@ -1,6 +1,6 @@
 <?php
 /**
- * Standalone tests for BrsApi USD→Toman helpers.
+ * Standalone tests for ArzDigital USD→Toman helpers.
  *
  * Run: php tests/test-navasan.php
  */
@@ -35,52 +35,65 @@ function assert_same( $expected, $actual, $message ) {
 	echo '      actual:   ' . var_export( $actual, true ) . "\n";
 }
 
-$payload = array(
-	'gold'     => array(),
-	'currency' => array(
-		array(
-			'date'           => '1405/06/04',
-			'time'           => '18:14',
-			'time_unix'      => 1787755476,
-			'symbol'         => 'USDT_IRT',
-			'name'           => 'دلار تتر',
-			'price'          => 198726,
-			'change_value'   => -358,
-			'change_percent' => -0.18,
-			'unit'           => 'تومان',
-		),
-		array(
-			'date'           => '1405/06/04',
-			'time'           => '18:14',
-			'time_unix'      => 1787755476,
+$arz_payload = array(
+	'status' => 'success',
+	'data'   => array(
+		'united-states-dollar' => array(
 			'symbol'         => 'USD',
-			'name_en'        => 'US Dollar',
-			'name'           => 'دلار',
-			'price'          => 200500,
-			'change_value'   => 0,
-			'change_percent' => 0,
-			'unit'           => 'تومان',
+			'name'           => 'United States Dollar',
+			'display_name'   => 'دلار آمریکا',
+			'change_24h'     => 0,
+			'change_irt_24h' => -1.09,
+			'price'          => 1,
+			'price_irt'      => 200500,
+			'updated_at'     => '2026-11-30T10:48:58.000Z',
+		),
+		'tether'               => array(
+			'symbol'         => 'USDT',
+			'name'           => 'Tether USDt',
+			'display_name'   => 'تتر',
+			'change_24h'     => -0.03,
+			'change_irt_24h' => -0.03,
+			'price'          => 0.9988,
+			'price_irt'      => 198726.4,
+			'updated_at'     => '2026-11-30T11:11:24.000Z',
 		),
 	),
 );
 
-$parsed = WP_CarDealer_Navasan::extract_rate_from_payload( $payload, 'USD' );
-assert_same( 200500.0, $parsed['rate'], 'extracts USD.price from BrsApi currency list' );
-assert_same( 'USD', $parsed['item'], 'keeps USD symbol' );
-assert_same( 'دلار', $parsed['name'], 'extracts Persian name' );
-assert_same( '1405/06/04 18:14', $parsed['date'], 'joins BrsApi date and time' );
-assert_same( 1787755476, $parsed['timestamp'], 'extracts time_unix' );
+$parsed = WP_CarDealer_Navasan::extract_rate_from_payload( $arz_payload, 'united-states-dollar' );
+assert_same( 200500.0, $parsed['rate'], 'extracts price_irt for united-states-dollar' );
+assert_same( 'united-states-dollar', $parsed['item'], 'keeps ArzDigital slug' );
+assert_same( 'دلار آمریکا', $parsed['name'], 'extracts display_name' );
+assert_same( '2026-11-30T10:48:58.000Z', $parsed['date'], 'uses updated_at' );
+assert_same( strtotime( '2026-11-30T10:48:58.000Z' ), $parsed['timestamp'], 'parses updated_at to timestamp' );
 
-$tether = WP_CarDealer_Navasan::extract_rate_from_payload( $payload, 'USDT_IRT' );
-assert_same( 198726.0, $tether['rate'], 'extracts USDT_IRT from the same payload' );
+$tether = WP_CarDealer_Navasan::extract_rate_from_payload( $arz_payload, 'tether' );
+assert_same( 198726.0, $tether['rate'], 'rounds tether price_irt to whole Toman' );
 
-$list = WP_CarDealer_Navasan::extract_rate_from_payload( $payload['currency'], 'USD' );
-assert_same( 200500.0, $list['rate'], 'accepts a flat list of currency rows' );
+assert_same( 'united-states-dollar', WP_CarDealer_Navasan::normalize_asset_slug( 'USD' ), 'maps legacy USD symbol to slug' );
+assert_same( 'tether', WP_CarDealer_Navasan::normalize_asset_slug( 'USDT_IRT' ), 'maps legacy USDT_IRT to tether slug' );
 
-$empty = WP_CarDealer_Navasan::extract_rate_from_payload( array( 'foo' => 'bar' ), 'USD' );
+$legacy_payload = array(
+	'currency' => array(
+		array(
+			'date'      => '1405/06/04',
+			'time'      => '18:14',
+			'time_unix' => 1787755476,
+			'symbol'    => 'USD',
+			'name'      => 'دلار',
+			'price'     => 199000,
+			'unit'      => 'تومان',
+		),
+	),
+);
+$legacy = WP_CarDealer_Navasan::extract_rate_from_payload( $legacy_payload, 'USD' );
+assert_same( 199000.0, $legacy['rate'], 'still parses legacy BrsApi payloads when present' );
+
+$empty = WP_CarDealer_Navasan::extract_rate_from_payload( array( 'foo' => 'bar' ), 'united-states-dollar' );
 assert_same( 0.0, $empty['rate'], 'returns 0 for invalid payload' );
 
-$null = WP_CarDealer_Navasan::extract_rate_from_payload( null, 'USD' );
+$null = WP_CarDealer_Navasan::extract_rate_from_payload( null, 'united-states-dollar' );
 assert_same( 0.0, $null['rate'], 'returns 0 for non-array payload' );
 
 assert_same( 200500.0, WP_CarDealer_Navasan::price_to_toman( 200500, 'تومان' ), 'keeps Toman prices as-is' );
